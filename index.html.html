@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>토익 답안지 촬영</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    font-family: -apple-system, sans-serif;
+    overflow: hidden;
+}
+#container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+}
+#video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+#overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+}
+#guide-box {
+    position: absolute;
+    border: 3px solid #FF0000;
+    border-radius: 8px;
+    transition: border-color 0.3s, box-shadow 0.3s;
+}
+#guide-box.ready {
+    border-color: #00FF00;
+    box-shadow: 0 0 20px rgba(0,255,0,0.5);
+}
+#corners span {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border-color: inherit;
+    border-style: solid;
+}
+.corner-tl { top: -3px; left: -3px; border-width: 4px 0 0 4px; }
+.corner-tr { top: -3px; right: -3px; border-width: 4px 4px 0 0; }
+.corner-bl { bottom: -3px; left: -3px; border-width: 0 0 4px 4px; }
+.corner-br { bottom: -3px; right: -3px; border-width: 0 4px 4px 0; }
+
+#status {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: white;
+    font-size: 16px;
+    font-weight: 600;
+    background: rgba(0,0,0,0.6);
+    padding: 8px 20px;
+    border-radius: 20px;
+    white-space: nowrap;
+}
+#btn-area {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 20px;
+    align-items: center;
+}
+#btn-capture {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: white;
+    border: 4px solid rgba(255,255,255,0.5);
+    cursor: pointer;
+    outline: none;
+    transition: transform 0.1s;
+}
+#btn-capture:active { transform: scale(0.92); }
+#btn-capture.auto { background: #00CC44; }
+
+#btn-flip {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.2);
+    border: 2px solid rgba(255,255,255,0.5);
+    color: white;
+    font-size: 22px;
+    cursor: pointer;
+    outline: none;
+}
+
+#auto-label {
+    color: white;
+    font-size: 13px;
+    text-align: center;
+}
+#countdown {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-size: 80px;
+    font-weight: 700;
+    display: none;
+}
+#preview {
+    display: none;
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+}
+#preview img {
+    max-width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+}
+#preview-btns {
+    display: flex;
+    gap: 16px;
+    margin-top: 20px;
+}
+.prev-btn {
+    padding: 12px 28px;
+    border-radius: 24px;
+    font-size: 16px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+}
+#btn-retake { background: #333; color: white; }
+#btn-use { background: #00CC44; color: white; }
+#result {
+    display: none;
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: #111;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+#result p {
+    color: #aaa;
+    font-size: 14px;
+    margin-bottom: 12px;
+}
+#result code {
+    color: #00FF88;
+    font-size: 12px;
+    word-break: break-all;
+    background: #222;
+    padding: 12px;
+    border-radius: 8px;
+    width: 100%;
+    max-width: 400px;
+}
+canvas { display: none; }
+</style>
+</head>
+<body>
+<div id="container">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+
+    <div id="guide-box">
+        <div id="corners">
+            <span class="corner-tl"></span>
+            <span class="corner-tr"></span>
+            <span class="corner-bl"></span>
+            <span class="corner-br"></span>
+        </div>
+    </div>
+
+    <div id="status">📋 답안지를 박스 안에 맞춰주세요</div>
+    <div id="countdown"></div>
+
+    <div id="btn-area">
+        <button id="btn-flip">🔄</button>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+            <button id="btn-capture"></button>
+            <div id="auto-label">수동 촬영</div>
+        </div>
+        <div style="width:48px"></div>
+    </div>
+
+    <div id="preview">
+        <img id="preview-img" src="" alt="촬영된 이미지">
+        <div id="preview-btns">
+            <button class="prev-btn" id="btn-retake">다시 찍기</button>
+            <button class="prev-btn" id="btn-use">이 사진 사용</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const guideBox = document.getElementById('guide-box');
+const status = document.getElementById('status');
+const countdown = document.getElementById('countdown');
+const preview = document.getElementById('preview');
+const previewImg = document.getElementById('preview-img');
+const btnCapture = document.getElementById('btn-capture');
+const btnFlip = document.getElementById('btn-flip');
+const btnRetake = document.getElementById('btn-retake');
+const btnUse = document.getElementById('btn-use');
+const autoLabel = document.getElementById('auto-label');
+
+let stream = null;
+let facingMode = 'environment';
+let autoMode = false;
+let autoTimer = null;
+let capturedBlob = null;
+let stabilityCount = 0;
+
+// 가이드 박스 크기 설정 (화면 비율 기반)
+function setGuideBox() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    // 답안지 비율 약 4:3 (가로형)
+    const boxW = Math.min(vw * 0.92, vh * 1.32);
+    const boxH = boxW * 0.72;
+    const left = (vw - boxW) / 2;
+    const top = (vh - boxH) / 2;
+    guideBox.style.left = left + 'px';
+    guideBox.style.top = top + 'px';
+    guideBox.style.width = boxW + 'px';
+    guideBox.style.height = boxH + 'px';
+}
+setGuideBox();
+window.addEventListener('resize', setGuideBox);
+
+// 카메라 시작
+async function startCamera() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode,
+                width: { ideal: 1920 },
+                height: { ideal: 1440 }
+            }
+        });
+        video.srcObject = stream;
+    } catch(e) {
+        status.textContent = '❌ 카메라 권한을 허용해주세요';
+    }
+}
+startCamera();
+
+// 카메라 전환
+btnFlip.addEventListener('click', () => {
+    facingMode = facingMode === 'environment' ? 'user' : 'environment';
+    startCamera();
+});
+
+// 자동/수동 모드 토글
+btnCapture.addEventListener('click', () => {
+    if (!autoMode) {
+        // 수동 촬영
+        capture();
+    }
+});
+
+btnCapture.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    autoMode = !autoMode;
+    if (autoMode) {
+        btnCapture.classList.add('auto');
+        autoLabel.textContent = '자동 촬영 ON';
+        status.textContent = '📋 답안지를 박스 안에 맞춰주세요';
+        startAutoDetect();
+    } else {
+        btnCapture.classList.remove('auto');
+        autoLabel.textContent = '수동 촬영';
+        stopAutoDetect();
+        guideBox.classList.remove('ready');
+    }
+});
+
+// 자동 감지 (밝기/안정성 체크)
+let prevFrame = null;
+function startAutoDetect() {
+    autoTimer = setInterval(() => {
+        if (!stream) return;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        canvas.width = vw;
+        canvas.height = vh;
+        ctx.drawImage(video, 0, 0, vw, vh);
+
+        // 가이드 박스 영역 픽셀 분석
+        const box = guideBox.getBoundingClientRect();
+        const imageData = ctx.getImageData(box.left, box.top, box.width, box.height);
+        const data = imageData.data;
+
+        // 밝기 평균
+        let brightness = 0;
+        for (let i = 0; i < data.length; i += 4) {
+            brightness += (data[i] + data[i+1] + data[i+2]) / 3;
+        }
+        brightness /= (data.length / 4);
+
+        // 안정성 체크 (이전 프레임과 비교)
+        let stable = false;
+        if (prevFrame) {
+            let diff = 0;
+            for (let i = 0; i < data.length; i += 16) {
+                diff += Math.abs(data[i] - prevFrame[i]);
+            }
+            diff /= (data.length / 16);
+            stable = diff < 8;
+        }
+        prevFrame = new Uint8Array(data);
+
+        // 조건 체크
+        const brightOk = brightness > 100 && brightness < 240;
+        if (brightOk && stable) {
+            stabilityCount++;
+            guideBox.classList.add('ready');
+            status.textContent = `✅ 준비됨 — ${stabilityCount}/3`;
+            if (stabilityCount >= 3) {
+                stabilityCount = 0;
+                stopAutoDetect();
+                startCountdown();
+            }
+        } else {
+            stabilityCount = 0;
+            guideBox.classList.remove('ready');
+            if (!brightOk) {
+                status.textContent = brightness < 100
+                    ? '💡 너무 어두워요 — 밝은 곳으로 이동하세요'
+                    : '☀️ 너무 밝아요 — 빛을 줄여주세요';
+            } else {
+                status.textContent = '📋 카메라를 고정해주세요...';
+            }
+        }
+    }, 500);
+}
+
+function stopAutoDetect() {
+    if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+    }
+}
+
+function startCountdown() {
+    let count = 3;
+    countdown.style.display = 'block';
+    countdown.textContent = count;
+    const timer = setInterval(() => {
+        count--;
+        if (count > 0) {
+            countdown.textContent = count;
+        } else {
+            clearInterval(timer);
+            countdown.style.display = 'none';
+            capture();
+        }
+    }, 1000);
+}
+
+// 촬영
+function capture() {
+    const track = stream.getVideoTracks()[0];
+    const settings = track.getSettings();
+    const realW = settings.width || 1920;
+    const realH = settings.height || 1440;
+
+    canvas.width = realW;
+    canvas.height = realH;
+    ctx.drawImage(video, 0, 0, realW, realH);
+
+    // 가이드 박스 비율로 크롭
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const box = guideBox.getBoundingClientRect();
+    const scaleX = realW / vw;
+    const scaleY = realH / vh;
+
+    const cropX = box.left * scaleX;
+    const cropY = box.top * scaleY;
+    const cropW = box.width * scaleX;
+    const cropH = box.height * scaleY;
+
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = cropW;
+    cropCanvas.height = cropH;
+    const cropCtx = cropCanvas.getContext('2d');
+    cropCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+    cropCanvas.toBlob(blob => {
+        capturedBlob = blob;
+        previewImg.src = URL.createObjectURL(blob);
+        preview.style.display = 'flex';
+    }, 'image/jpeg', 0.95);
+}
+
+// 다시 찍기
+btnRetake.addEventListener('click', () => {
+    preview.style.display = 'none';
+    capturedBlob = null;
+    if (autoMode) {
+        guideBox.classList.remove('ready');
+        stabilityCount = 0;
+        startAutoDetect();
+    }
+});
+
+// 사진 사용
+btnUse.addEventListener('click', () => {
+    if (!capturedBlob) return;
+    // 다운로드
+    const url = URL.createObjectURL(capturedBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `toeic_${Date.now()}.jpg`;
+    a.click();
+    preview.style.display = 'none';
+    status.textContent = '✅ 저장 완료!';
+    setTimeout(() => {
+        status.textContent = '📋 답안지를 박스 안에 맞춰주세요';
+    }, 2000);
+});
+</script>
+</body>
+</html>
